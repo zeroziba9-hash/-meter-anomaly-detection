@@ -1,0 +1,5 @@
+requests>=2.34
+pandas>=2.3
+numpy>=2.1
+scikit-learn>=1.7
+matplotlib>=3.10

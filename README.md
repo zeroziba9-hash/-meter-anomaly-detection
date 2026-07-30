@@ -1,0 +1,74 @@
+# 검침 데이터 기반 이상탐지 (안부확인 시스템 프로토타입)
+
+가정용 전력 검침 데이터를 수집·전처리하여, 평소와 다른 사용 패턴과 장기간 무활동 구간을
+자동으로 탐지하는 파이프라인입니다. 스마트시티/IoT 플랫폼 기업에서 다루는
+"검침정보·감지정보 기반 안부확인 시스템"과 동일한 문제 구조(정형/시계열 데이터 수집 →
+전처리 → 이상탐지)를 공개 데이터로 재현한 포트폴리오 프로젝트입니다.
+
+## 데이터
+
+[UCI Machine Learning Repository - Individual Household Electric Power Consumption](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption)
+
+- 프랑스 가정 1가구의 2006-12 ~ 2010-11, 1분 간격 전력 사용량 실측치
+- 컬럼: 유효전력, 무효전력, 전압, 전류, 서브미터링(주방/세탁실/온수+에어컨) 등
+- 실제 서비스 환경이라면 이 부분이 스마트 검침기(AMI)에서 실시간으로 들어오는
+  API/MQTT 스트림으로 대체됩니다.
+
+## 파이프라인
+
+```
+src/download_data.py    데이터 수집 (원본 zip 다운로드 및 해제)
+src/preprocess.py       정제 + 시간별 리샘플링 + 피처 엔지니어링
+src/detect_anomalies.py Isolation Forest + 규칙 기반 무활동 탐지, 시각화
+```
+
+### 1. 수집 (`download_data.py`)
+공개 데이터셋을 내려받아 `data/household_power_consumption.txt`로 저장합니다.
+
+### 2. 전처리 (`preprocess.py`)
+- 결측치(`?`)를 수치형으로 변환 후 시간 기반 보간 (짧은 통신 장애 가정)
+- 분단위 → **시간단위** 리샘플링 (검침 주기와 유사하게)
+- 파생 피처:
+  - `zscore_24h`: 최근 24시간 이동평균 대비 편차
+  - `zscore_pattern`: 같은 요일·같은 시간대 평균 대비 편차 (평소 생활 패턴과 비교)
+
+### 3. 이상탐지 (`detect_anomalies.py`)
+두 가지 방식을 함께 사용합니다.
+
+- **Isolation Forest**: 사용량·편차 피처를 다변량으로 학습해 전반적으로 이례적인
+  시간대를 탐지 (예: 평소 대비 과도한 전력 사용)
+- **무활동 지속 탐지 (규칙 기반)**: 사용량이 하위 5% 수준으로 12시간 이상 이어지는
+  구간을 "장기 부재 가능성"으로 플래그 — 안부확인 시스템의 핵심 시나리오
+
+## 실행 방법
+
+```bash
+pip install -r requirements.txt
+python src/download_data.py
+python src/preprocess.py
+python src/detect_anomalies.py
+```
+
+결과물:
+- `data/hourly_power.csv` — 전처리된 시간별 데이터
+- `data/anomaly_results.csv` — 이상탐지 결과 포함 전체 데이터
+- `outputs/anomaly_overview.png` — 전체 기간 이상치 개요
+- `outputs/anomaly_detail_month.png` — Isolation Forest 이상치 밀집 구간 확대
+- `outputs/no_activity_detail.png` — 무활동 지속 구간 상세 (안부확인 시나리오)
+
+## 주요 결과
+
+- 전체 34,159개 시간대 중 Isolation Forest 이상치 684건(2.00%), 무활동 지속 이상치
+  444건(1.30%) 탐지
+- **2008년 8월 8일 ~ 8월 31일**: 전력 사용량이 평소 대비 최저 수준으로 3주 이상
+  지속되다가 9월 1일 급격히 정상 패턴으로 복귀하는 구간을 자동 탐지함
+  (`outputs/no_activity_detail.png`) — 실제 가구의 장기 부재(여름휴가 추정) 기간과
+  일치하며, 검침 데이터만으로 "부재/무응답" 상황을 판별할 수 있음을 보여주는 사례
+
+## 한계 및 확장 방향
+
+- 단일 가구 데이터라 가구별 생활 패턴 편차를 반영한 개인화 임계값 튜닝이 필요
+- 현재는 배치(일괄) 처리이며, 실서비스에서는 스트리밍 파이프라인(Kafka 등)과
+  실시간 알림 연동이 필요
+- Isolation Forest 외 LSTM Autoencoder 등 시계열 특화 모델로 확장 가능
+- 공공데이터포털 API 연동 시 국내 실측 데이터로 동일 파이프라인 재현 가능
