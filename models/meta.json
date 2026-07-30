@@ -1,0 +1,11 @@
+{
+  "low_usage_threshold": 0.23139666666666667,
+  "features": [
+    "Global_active_power",
+    "zscore_24h",
+    "zscore_pattern",
+    "hour",
+    "dayofweek"
+  ],
+  "no_activity_hours_for_streak": 12
+}

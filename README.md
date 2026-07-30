@@ -20,6 +20,10 @@
 src/download_data.py    데이터 수집 (원본 zip 다운로드 및 해제)
 src/preprocess.py       정제 + 시간별 리샘플링 + 피처 엔지니어링
 src/detect_anomalies.py Isolation Forest + 규칙 기반 무활동 탐지, 시각화
+src/train_model.py      API 서빙용 모델/통계 아티팩트 학습 및 저장
+api/main.py              FastAPI 서빙 (POST /predict)
+tests/                    pytest 단위테스트
+Dockerfile                API 컨테이너 이미지
 ```
 
 ### 1. 수집 (`download_data.py`)
@@ -65,10 +69,61 @@ python src/detect_anomalies.py
   (`outputs/no_activity_detail.png`) — 실제 가구의 장기 부재(여름휴가 추정) 기간과
   일치하며, 검침 데이터만으로 "부재/무응답" 상황을 판별할 수 있음을 보여주는 사례
 
+## 서빙 (API + Docker)
+
+배치 분석에서 끝나지 않고, 검침값 하나를 받아 즉시 이상 여부를 판정하는
+FastAPI 서비스로 감쌌습니다. 실제 서비스라면 검침기 게이트웨이가 주기적으로
+이 엔드포인트를 호출해 이상 여부를 받아가는 구조를 가정합니다.
+
+### 모델 학습/저장
+
+```bash
+python src/train_model.py
+```
+`models/` 아래에 `model.pkl`(학습된 Isolation Forest), `hour_dow_stats.csv`
+(요일×시간대별 평소 사용량 통계), `meta.json`(무활동 판정 임계값 등)이 저장됩니다.
+
+### API 실행
+
+```bash
+pip install -r requirements-api.txt
+uvicorn api.main:app --reload
+```
+
+`POST /predict` 요청 예시:
+```json
+{
+  "timestamp": "2024-01-15T21:00:00",
+  "global_active_power": 4.8,
+  "rolling_mean_24h": 1.6,
+  "rolling_std_24h": 0.7
+}
+```
+→ `is_pattern_anomaly`, `is_low_usage`, `anomaly_score` 등을 반환합니다.
+
+> 스트릭(무활동 12시간 지속) 판정은 여러 시점의 상태를 필요로 하므로, 이 API는
+> 단일 시점에 대해 "지금 이 시간대가 저사용 구간인지"만 반환합니다. 실제 연속
+> 판정은 호출 측(또는 별도 상태 저장 서비스)에서 누적해서 처리하는 구조가 됩니다.
+
+### Docker
+
+```bash
+docker build -t meter-anomaly-api .
+docker run -p 8000:8000 meter-anomaly-api
+```
+
+### 테스트
+
+```bash
+pip install -r requirements-api.txt -r requirements-dev.txt
+pytest
+```
+전처리 로직(합성 데이터 기반)과 API 엔드포인트에 대한 단위테스트가 포함되어 있습니다.
+
 ## 한계 및 확장 방향
 
 - 단일 가구 데이터라 가구별 생활 패턴 편차를 반영한 개인화 임계값 튜닝이 필요
-- 현재는 배치(일괄) 처리이며, 실서비스에서는 스트리밍 파이프라인(Kafka 등)과
-  실시간 알림 연동이 필요
+- 현재는 배치(일괄) 처리 + 요청 단위 API이며, 실서비스에서는 스트리밍
+  파이프라인(Kafka 등)과 상태 저장 스트릭 판정, 실시간 알림 연동이 필요
 - Isolation Forest 외 LSTM Autoencoder 등 시계열 특화 모델로 확장 가능
 - 공공데이터포털 API 연동 시 국내 실측 데이터로 동일 파이프라인 재현 가능
