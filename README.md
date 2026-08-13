@@ -61,6 +61,26 @@ python src/detect_anomalies.py
 - `outputs/anomaly_detail_month.png` — Isolation Forest 이상치 밀집 구간 확대
 - `outputs/no_activity_detail.png` — 무활동 지속 구간 상세 (안부확인 시나리오)
 
+## 시각화 결과
+
+### 전체 기간 이상치 개요
+
+전체 전력 사용량 시계열 위에 Isolation Forest가 탐지한 이상 시점을 표시합니다.
+
+![전체 기간 전력 사용량 및 이상치 탐지 결과](outputs/anomaly_overview.png)
+
+### 이상치 밀집 구간 상세
+
+Isolation Forest 이상치가 밀집된 구간을 확대하여 평소 사용 패턴과의 차이를 보여줍니다.
+
+![Isolation Forest 이상치 밀집 구간 상세](outputs/anomaly_detail_month.png)
+
+### 장기 무활동 구간 상세
+
+2008년 8월의 장기간 저사용 구간과 9월 1일 정상 패턴 복귀를 보여주는 안부확인 핵심 시나리오입니다.
+
+![장기간 무활동 및 정상 패턴 복귀 구간](outputs/no_activity_detail.png)
+
 ## 주요 결과
 
 - 전체 34,159개 시간대 중 Isolation Forest 이상치 684건(2.00%), 무활동 지속 이상치
